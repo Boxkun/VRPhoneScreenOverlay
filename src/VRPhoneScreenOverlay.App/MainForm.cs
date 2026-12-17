@@ -146,7 +146,7 @@ internal sealed partial class MainForm : ExitConfirmationForm
         Func<string>? picoStatus = null, SettingsApplicationService? settingsApplication = null,
         PhoneBindingSynchronizationService? bindingSynchronization = null, OpenVrBindingResult? startupSteamVrWarning = null,
         string? updateRestartBlockedReason = null, SteamVrStartupService? startupService = null,
-        DiagnosticCaptureService? capture = null, VrMenuService? vrMenu = null, Func<Task>? armExitDeadline = null)
+        VrMenuService? vrMenu = null, Func<Task>? armExitDeadline = null)
         : base(armExitDeadline)
     {
         _notifications = new(this);
@@ -183,8 +183,6 @@ internal sealed partial class MainForm : ExitConfirmationForm
         _lastPersistedSettings = _pendingSettings;
 
         InitializeVisualTree(connectionLogPath is not null);
-        InitializeCapture(capture);
-        InitializeMemoryConsent();
         _settingsView.PicoStatusProvider = picoStatus;
         if (_startupService is not null) { _settingsView.StartupStatusProvider = () => SteamVrStartupPresentation.Read(_startupService.Snapshot); }
         ApplyMotionRuntime(_motionRuntime);
@@ -270,16 +268,12 @@ internal sealed partial class MainForm : ExitConfirmationForm
             return;
         }
 
-        bool? includeMemory = await ConfirmMemoryUploadAsync();
-        if (includeMemory is null || _formLifetime.IsCancellationRequested) { return; }
+        if (_formLifetime.IsCancellationRequested) { return; }
         _aboutPage.HideDiagnosticReport();
         await RunAboutOperationAsync(async cancellationToken =>
         {
             DateTimeOffset windowEnd = DateTimeOffset.UtcNow;
-            if (includeMemory == true) { SetControlText(_aboutPage.DiagnosticsStatus, "正在准备已同意的内存现场…"); }
-            ConsentedMemoryAttachment? attachment = includeMemory == true && _captureService is not null
-                ? await _captureService.PrepareConsentedUploadAsync(cancellationToken, windowEnd) : null;
-            DiagnosticUploadContext context = CreateDiagnosticContext(userReport) with { MemoryAttachment = attachment, CollectionEnd = attachment?.WindowEnd ?? windowEnd };
+            DiagnosticUploadContext context = CreateDiagnosticContext(userReport) with { CollectionEnd = windowEnd };
             Progress<DiagnosticProgress> progress = new(value =>
             {
                 string text = value.TotalBytes > 0 && value.CompletedBytes > 0
@@ -298,10 +292,6 @@ internal sealed partial class MainForm : ExitConfirmationForm
                         ? "诊断包过大，无法上传；已保存在本机"
                         : "上传失败；诊断包已保存在本机，可打开软件日志查看"
                     : UserFacingErrorMessages.FromReason(result.ReasonCode, result.Message));
-            if (result.Succeeded && includeMemory == true)
-            {
-                _aboutPage.DiagnosticsStatus.Text += attachment is null ? "（最近6小时暂无可用内存现场）" : "（已附带本次同意的内存现场）";
-            }
             SetControlForeColor(
                 _aboutPage.DiagnosticsStatus,
                 result.Succeeded ? result.CoverageIncomplete ? UiPalette.Warning : UiPalette.Success : UiPalette.Danger);

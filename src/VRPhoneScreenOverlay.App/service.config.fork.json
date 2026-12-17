@@ -1,0 +1,10 @@
+{
+  "SchemaVersion": 1,
+  "Client": {
+    "UpdateManifestUri": null,
+    "DiagnosticsInitUri": "https://hoshinochika.com/vrphonescreen/api/v1/diagnostics/init",
+    "UsageHeartbeatUri": "https://hoshinochika.com/vrphonescreen/api/v1/usage/heartbeat",
+    "ProjectRepositoryUri": "https://github.com/Boxkun/VRPhoneScreenOverlay",
+    "UpdateChannel": "beta"
+  }
+}

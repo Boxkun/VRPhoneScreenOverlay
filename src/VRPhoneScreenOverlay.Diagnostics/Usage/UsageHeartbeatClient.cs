@@ -42,7 +42,9 @@ public sealed class UsageHeartbeatClient : IAsyncDisposable, IDisposable
         if (_loop is not null) { return; }
         if (_endpoint is null)
         { Volatile.Write(ref _reasonCode, "HEARTBEAT_NOT_CONFIGURED"); return; }
-        if (Environment.GetEnvironmentVariable("VRPSO_USAGE_HEARTBEAT") == "0")
+        // Fork default: opt-in only. Set VRPSO_USAGE_HEARTBEAT=1 to enable.
+        // Without that explicit opt-in the client never opens a network connection.
+        if (!string.Equals(Environment.GetEnvironmentVariable("VRPSO_USAGE_HEARTBEAT"), "1", StringComparison.Ordinal))
         {
             Volatile.Write(ref _reasonCode, "HEARTBEAT_DISABLED");
             return;

@@ -5,6 +5,8 @@
 
   <ItemGroup>
     <PackageReference Include="QRCoder" />
+    <None Include="service.config.fork.json" Link="service.config.json"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="Resources\Licenses\*.txt" CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" TargetPath="licenses\%(Filename)%(Extension)" />
     <None Include="..\..\LICENSE" Link="Resources\Licenses\VRPhoneScreenOverlay-LICENSE.txt"

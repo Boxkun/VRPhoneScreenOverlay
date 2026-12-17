@@ -4,6 +4,12 @@
 
 # VRPhoneScreen Overlay
 
+> **Fork notice (Boxkun):** this fork removes the hidden self-copied diagnostics
+> worker, the debugger attach / memory-dump capture path, the RunOnce update
+> recovery entry, and the default usage heartbeat. Diagnostics are in-process
+> only, and no memory-dump upload UI remains. See [FORK.md](FORK.md) for the
+> exact changes.
+
 **在 VR 里操作手机、翻译画面、分享截图。**
 
 Windows x64 · SteamVR · Android · USB / 无线连接

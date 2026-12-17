@@ -92,8 +92,6 @@ public sealed record IncidentCollectionReport(int SchemaVersion, string Status,
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
 [JsonSerializable(typeof(IncidentState))]
 [JsonSerializable(typeof(IncidentShutdownIntent))]
-[JsonSerializable(typeof(DiagnosticCaptureRecord))]
-[JsonSerializable(typeof(MemoryWindowManifest))]
 [JsonSerializable(typeof(CaptureRunCoverage))]
 [JsonSerializable(typeof(IncidentTimelineEntry))]
 [JsonSerializable(typeof(IncidentFailure))]

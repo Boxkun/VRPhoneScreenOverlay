@@ -152,7 +152,7 @@ internal sealed class UpdateRecoveryJournal : IDisposable
             "2. 打开 PowerShell，复制执行下面的命令（无需管理员权限）：\r\n" +
             $"& '{quoted}' --recover-update\r\n$LASTEXITCODE\r\n" +
             "返回 0：恢复检查完成，可从原位置打开程序。返回 4：尚未安全恢复，请保留文件并联系作者。\r\n" +
-            "自动登录恢复只尝试一次；运行中的实例、外部文件变化或磁盘问题可能使它停止，关闭实例后可用同一命令重试。\r\n" +
+            "不会写入系统启动项；运行中的实例、外部文件变化或磁盘问题可能使恢复停止，关闭实例后可用同一命令重试。\r\n" +
             "本文件不会自动执行命令，也不会更改启动设置。正常完成后会自动清理。\r\n";
         WriteDurable(InstructionsPath, System.Text.Encoding.UTF8.GetBytes(instructions));
     }

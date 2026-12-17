@@ -1,12 +1,10 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Reflection;
-using System.Security.Cryptography;
 using VRPhoneScreenOverlay.Contracts;
 
 namespace VRPhoneScreenOverlay.Diagnostics;
 
-/// <summary>Owns a bounded, durable lifecycle journal and a separate exit observer.</summary>
+/// <summary>Owns a bounded, durable, in-process lifecycle journal. No observer process is started.</summary>
 public sealed class RuntimeIncidentSession : IIncidentRecorder, IDisposable
 {
     public const int CheckpointCapacity = 64;
@@ -56,7 +54,7 @@ public sealed class RuntimeIncidentSession : IIncidentRecorder, IDisposable
     internal void SetHealthProvider(Func<DiagnosticRuntimeHealth> provider) => _healthProvider = provider;
 
     public static async ValueTask<RuntimeIncidentSession> StartAsync(
-        string? root = null, string? monitorExecutable = null, CancellationToken cancellationToken = default)
+        string? root = null, CancellationToken cancellationToken = default)
     {
         root ??= IncidentStorage.DefaultRoot;
         string id = Guid.NewGuid().ToString("N");
@@ -64,7 +62,7 @@ public sealed class RuntimeIncidentSession : IIncidentRecorder, IDisposable
         using Process process = Process.GetCurrentProcess();
         string build = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
         IncidentState state = new(1, id, Environment.ProcessId, process.StartTime.ToUniversalTime().Ticks,
-            build, DateTimeOffset.UtcNow, false, "starting", 0, [])
+            build, DateTimeOffset.UtcNow, false, "in-process-only", 0, [])
         { Environment = IncidentEnvironmentCapture.Capture() };
         FileStream? lease = null;
         string status = "ready";
@@ -80,8 +78,6 @@ public sealed class RuntimeIncidentSession : IIncidentRecorder, IDisposable
         try
         {
             await session.CheckpointAsync(new("process", "started"), cancellationToken).ConfigureAwait(false);
-            await session.StartMonitorAsync(monitorExecutable ?? Path.Combine(AppContext.BaseDirectory,
-                AppIdentity.MaintenanceExecutableName), cancellationToken).ConfigureAwait(false);
             return session;
         }
         catch { session.Dispose(); throw; }
@@ -261,78 +257,6 @@ public sealed class RuntimeIncidentSession : IIncidentRecorder, IDisposable
             // A diagnostic subscriber must never replace the original application failure.
             StorageFailed();
         }
-    }
-
-    private async ValueTask StartMonitorAsync(string executable, CancellationToken token)
-    {
-        using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(token);
-        budget.CancelAfter(TimeSpan.FromSeconds(3));
-        try { await StartMonitorCoreAsync(executable, budget.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        {
-            _state = _state with { MonitorStatus = "startup-timeout" };
-            await CheckpointAsync(new("exit-observer", "startup-timeout"), token).ConfigureAwait(false);
-        }
-    }
-
-    private async ValueTask StartMonitorCoreAsync(string executable, CancellationToken token)
-    {
-        string status = "storage-unavailable";
-        if (StorageStatus == "ready")
-        {
-            try
-            {
-                // The observer must not keep the install directory locked during an update.
-                // Published maintenance is a self-contained single file; stage a private copy.
-                string runner = Path.Combine(_directory, "monitor.exe");
-                await using (FileStream source = new(executable, FileMode.Open, FileAccess.Read, FileShare.Read,
-                    65536, FileOptions.Asynchronous | FileOptions.SequentialScan))
-                {
-                    if (source.Length > 64L * 1024 * 1024) { throw new IOException("Monitor executable exceeds capacity."); }
-                    await using FileStream destination = new(runner, FileMode.CreateNew, FileAccess.ReadWrite,
-                        FileShare.None, 65536, FileOptions.Asynchronous);
-                    await source.CopyToAsync(destination, token).ConfigureAwait(false);
-                    await destination.FlushAsync(token).ConfigureAwait(false);
-                    source.Position = 0;
-                    destination.Position = 0;
-                    byte[] expected = await SHA256.HashDataAsync(source, token).ConfigureAwait(false);
-                    byte[] actual = await SHA256.HashDataAsync(destination, token).ConfigureAwait(false);
-                    if (!CryptographicOperations.FixedTimeEquals(expected, actual)) { throw new IOException("Monitor copy verification failed."); }
-                }
-                ProcessStartInfo start = new()
-                {
-                    FileName = runner,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                };
-                start.ArgumentList.Add("--diagnostic-monitor");
-                start.ArgumentList.Add(_directory);
-                start.ArgumentList.Add(_state.ProcessId.ToString(CultureInfo.InvariantCulture));
-                start.ArgumentList.Add(_state.ProcessStartTicks.ToString(CultureInfo.InvariantCulture));
-                using Process? monitor = Process.Start(start);
-                status = "handshake-timeout";
-                long deadline = Environment.TickCount64 + 2000;
-                try
-                {
-                    while (monitor is not null && !monitor.HasExited && Environment.TickCount64 < deadline)
-                    {
-                        if (File.Exists(Path.Combine(_directory, "monitor-ready.json"))) { status = "observing"; break; }
-                        await Task.Delay(25, token).ConfigureAwait(false);
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    if (monitor is not null && !monitor.HasExited) { monitor.Kill(entireProcessTree: true); }
-                    throw;
-                }
-                if (monitor is null || monitor.HasExited) { status = "start-failed"; }
-            }
-            catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException or System.Security.SecurityException or BadImageFormatException)
-            { status = "start-failed"; }
-        }
-        _state = _state with { MonitorStatus = status };
-        await CheckpointAsync(new("exit-observer", status), token).ConfigureAwait(false);
     }
 
     private void OnUnhandledException(object sender, UnhandledExceptionEventArgs args)

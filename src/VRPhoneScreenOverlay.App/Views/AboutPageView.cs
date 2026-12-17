@@ -7,6 +7,12 @@ public partial class AboutPageView : UserControl
     public AboutPageView()
     {
         InitializeComponent();
+        // This fork records diagnostics in-process only: no hidden observer, debugger attach,
+        // memory dumps, or memory-upload consent UI.
+        captureButton.Visible = false;
+        exportCaptureButton.Visible = false;
+        captureStatus.Visible = false;
+        memoryConsentPanel.Visible = false;
         aboutScrollBar.Bind(aboutModules);
         OnAboutViewportSizeChanged(this, EventArgs.Empty);
         Load += (_, _) =>

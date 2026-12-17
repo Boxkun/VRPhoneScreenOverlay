@@ -94,7 +94,7 @@ internal sealed partial class MainForm
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { DetachDisplayEvents(); _capturePulseTimer?.Dispose(); }
+        if (disposing) { DetachDisplayEvents(); }
         base.Dispose(disposing);
     }
 

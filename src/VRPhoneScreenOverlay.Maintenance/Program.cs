@@ -8,24 +8,13 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
-        if (args.Length > 0 && args[0] == "--diagnostic-capture")
-        {
-            return Diagnostics.DiagnosticCaptureObserver.Run(args);
-        }
-
-        if (args.Length > 0 && args[0] == "--diagnostic-monitor")
-        {
-            return Diagnostics.IncidentExitMonitor.Run(args);
-        }
-
         if (args.Length == 1 && args[0] == "--recover-update")
         {
             try
             {
                 using UpdateRecoveryJournal recovery = UpdateRecoveryJournal.Open(RunnerDirectory());
                 recovery.Recover(NoApplicationRunning);
-                // Windows removes the !RunOnce value after execution. Do not rewrite
-                // RunOnce from inside its callback; leave a failed journal for retry.
+                // Manual invocation only; no RunOnce entry is created.
                 return 0;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
@@ -64,7 +53,6 @@ internal static class Program
             // and reopen it with an inline recovery notice instead of killing its server.
             using Process restored = StartApplication(update.InstallDirectory, null, null, sharedAdbBlockedReason: exception.ReasonCode);
             journal.Finish();
-            UpdateRecoveryStartup.Remove(update.Token);
             return 4;
         }
         Process? updatedProcess = null;
@@ -89,7 +77,6 @@ internal static class Program
             if (journal.IsStable())
             {
                 journal.Finish();
-                UpdateRecoveryStartup.Remove(update.Token);
             }
             return result;
         }
@@ -103,12 +90,12 @@ internal static class Program
     {
         try
         {
-            return UpdateRecoveryStartup.Prepare(RunnerDirectory(), update.InstallDirectory, update.StageDirectory, update.Token,
-                () => UpdateRecoveryStartup.Register(Environment.ProcessPath!, update.Token));
+            // No RunOnce/persistence: recovery after an interrupted update is manual, as documented
+            // in the recovery instructions file written next to the install directory.
+            return UpdateRecoveryJournal.Create(RunnerDirectory(), update.InstallDirectory, update.StageDirectory, update.Token);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            UpdateRecoveryStartup.Remove(update.Token);
             WaitForParent(update.ParentProcessId);
             using Process restored = StartApplication(update.InstallDirectory, null, null,
                 sharedAdbBlockedReason: Update.UpdateReasonCodes.RecoveryUnavailable);

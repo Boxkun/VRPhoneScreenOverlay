@@ -26,26 +26,22 @@ internal static class Program
             return OpenVrTranslationCapture.RunIsolatedCapture(range, args.Length == 3);
         }
         using RuntimeIncidentSession incident = RuntimeIncidentSession.StartAsync().AsTask().GetAwaiter().GetResult();
-        using DiagnosticCaptureService capture = new(Path.Combine(AppContext.BaseDirectory, VRPhoneScreenOverlay.Contracts.AppIdentity.MaintenanceExecutableName));
-        capture.ObserveIncident(incident);
         try
         {
-            _ = capture.StartAutomaticAsync(CancellationToken.None).GetAwaiter().GetResult();
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
-            int result = RunApplication(args, incident, capture);
+            int result = RunApplication(args, incident);
             if (result == 0) { incident.CompleteAsync().AsTask().GetAwaiter().GetResult(); }
             return result;
         }
         catch (Exception error)
         {
-            // Keep the external observer attached while the runtime handles the fatal exception.
-            capture.PreserveObserverForFatalExit();
+            // In-process failure recording only: no external observer, debugger attach, or memory dump.
             incident.RecordFailure(error, "application-fatal");
             throw;
         }
     }
 
-    private static int RunApplication(string[] args, RuntimeIncidentSession incident, DiagnosticCaptureService capture)
+    private static int RunApplication(string[] args, RuntimeIncidentSession incident)
     {
         int cleanupFailureCount = 0;
         string? updateHealthFile = ReadArgument(args, "--update-health-file");
@@ -118,8 +114,7 @@ internal static class Program
         using AnonymousDiagnosticsService diagnosticsService = new(
             DiagnosticsServiceOptions.FromConfiguration(serviceConfiguration) with
             {
-                RuntimeHealthProvider = diagnosticHealth.Capture,
-                CaptureCoverageProvider = capture.ReadCoverage
+                RuntimeHealthProvider = diagnosticHealth.Capture
             });
         EventHandler<OpenVrPlayspaceDragDiagnosticEventArgs> playspaceDiagnosticHandler =
             (_, eventArgs) =>
@@ -151,7 +146,6 @@ internal static class Program
                 new(FlightComponent.Playspace, space?.State.ToString() ?? "Unknown", space?.ReasonCode ?? "UNKNOWN")
             ];
         });
-        capture.SetSerializedFlightProvider(() => flight.LatestSerialized);
         using UsageHeartbeatClient heartbeat = UsageHeartbeatClient.CreateDefault(serviceConfiguration);
         PhoneBindingSynchronizationService bindingSynchronization = new(() =>
             playspaceDrag?.IsRuntimeReady == true || phoneOverlay.Snapshot.SteamVrInputReady,
@@ -231,7 +225,7 @@ internal static class Program
                     PicoMicrophoneState.Draining => "运行中",
                     _ => "重连中",
                 }, settingsApplication, bindingSynchronization, startupBinding,
-                ReadArgument(args, "--update-adb-blocked"), startupService, capture, vrMenu, incident.ArmShutdownAsync);
+                ReadArgument(args, "--update-adb-blocked"), startupService, vrMenu, incident.ArmShutdownAsync);
             mainForm.ConfigureVideoUpload(uploadPreferences);
             heartbeat.Start();
             bindingSynchronization.Start();
